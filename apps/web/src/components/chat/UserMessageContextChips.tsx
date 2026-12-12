@@ -1,3 +1,4 @@
+import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { msg, T, useGT, useMessages } from "gt-react";
 import type { MessageResolver } from "~/i18n/messages";
 import { useNativeFileDrag } from "../../useNativeFileDrag";
@@ -9,7 +10,8 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { readThreadShell } from "~/state/entities";
 import { COMPOSER_CONTEXT_KINDS } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
-import { fileQuotePreviewLines } from "@t3tools/client-runtime/user-message";
+import { fileQuotePreview } from "@t3tools/client-runtime/user-message";
+import { useRenderedAppearance } from "~/hooks/useTheme";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { lazy, Suspense, use, type ReactNode } from "react";
 import {
@@ -20,6 +22,9 @@ import {
 } from "../../types";
 import { EnvironmentContextChip } from "../EnvironmentContextChip";
 import { ThreadContextChip } from "../ThreadContextChip";
+import { RenderErrorBoundary } from "../RenderErrorBoundary";
+import { fileToolResultGridClassName, fileToolResultLineNumberClassName } from "./FileToolResult";
+import { HighlightedTokens } from "./HighlightedTokens";
 import {
   CitationCardTitle,
   citationCardClassName,
@@ -80,6 +85,10 @@ function FileQuoteCard(props: {
   children: ReactNode;
 }) {
   const gt = useGT();
+  const theme = useRenderedAppearance();
+  const language = getFiletypeFromFileName(props.record.filePath);
+  const { lines, code } = fileQuotePreview(props.record);
+  const plain = lines.map((line) => <span key={line.number}>{line.text}</span>);
 
   return (
     <Popover>
@@ -93,12 +102,27 @@ function FileQuoteCard(props: {
         }
       >
         <CitationCardTitle>{props.label}</CitationCardTitle>
-        <span dir="ltr" className="mt-0.5 block text-left font-mono text-xs">
-          {fileQuotePreviewLines(props.record).map((line) => (
-            <span key={line.index} className="block truncate whitespace-pre">
-              {line.text}
-            </span>
-          ))}
+        <span
+          dir="ltr"
+          className={cn(fileToolResultGridClassName, "mt-0.5 text-left font-mono text-xs")}
+        >
+          <span
+            aria-hidden
+            className={cn(fileToolResultLineNumberClassName, "whitespace-pre opacity-80")}
+          >
+            {lines.map((line) => line.number).join("\n")}
+          </span>
+          <span className="min-w-0 opacity-90 saturate-65 *:block *:min-h-lh *:truncate *:whitespace-pre">
+            {code && language !== "text" ? (
+              <RenderErrorBoundary fallback={plain} resetKeys={[code, language, theme]}>
+                <Suspense fallback={plain}>
+                  <HighlightedTokens code={code} language={language} theme={theme} />
+                </Suspense>
+              </RenderErrorBoundary>
+            ) : (
+              plain
+            )}
+          </span>
         </span>
       </PopoverTrigger>
       <PopoverPopup side="top" width="lg" padding="compact">

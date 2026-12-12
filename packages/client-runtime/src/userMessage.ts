@@ -37,11 +37,19 @@ export const IDLE_COMPACTION_TITLES = {
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
 const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
 
-export function fileQuotePreviewLines(record: ReviewCommentContextRecord) {
-  return record.diff.split(/\r?\n/, 2).map((text, offset) => ({
-    index: record.startIndex + offset,
+export function fileQuotePreview(record: ReviewCommentContextRecord) {
+  // A selection within an excerpt can have a zero-based index relative to that excerpt.
+  const firstLine = Number(/^L(\d+)/u.exec(record.rangeLabel)?.[1]) || record.startIndex + 1;
+  const lines = record.diff.split(/\r?\n/, 2).map((text, offset) => ({
+    number: firstLine + offset,
     text,
   }));
+  return {
+    lines,
+    code: lines.some((line) => line.text.length > 1_000)
+      ? null
+      : lines.map((line) => line.text).join("\n"),
+  };
 }
 
 export function splitUserMessageFileQuotes(
