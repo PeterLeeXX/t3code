@@ -1,10 +1,12 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { fileQuotePreviewLines } from "@t3tools/client-runtime/user-message";
 import {
   ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   ASSISTANT_CITATION_MAX_TEXT_LENGTH,
   type AssistantCitation,
   type EnvironmentId,
   type MessageId,
+  type ReviewCommentContextRecord,
   type ThreadId,
 } from "@t3tools/contracts";
 import {
@@ -17,6 +19,7 @@ import { msg } from "gt-i18n";
 import { useState } from "react";
 import { renderRoot, Text, TextInput, View, ViewController } from "nitro-ui-renderer";
 
+import monoFont from "../../assets/fonts/MesloLGS-NF-Regular.ttf";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { Button } from "../../ui/Button.tsx";
@@ -50,6 +53,7 @@ function contextAfter(suffix: string) {
 }
 
 type CitationSheetTarget =
+  | { readonly kind: "file"; readonly session: number; readonly record: ReviewCommentContextRecord }
   | {
       readonly kind: "view";
       readonly session: number;
@@ -132,9 +136,57 @@ export function openQuoteAssistantMessageSheet(input: {
   presentCitationSheet({ kind: "pick", session, ...input }, mNow(msg("Quote message")));
 }
 
+export function FileQuoteCard({ record }: { readonly record: ReviewCommentContextRecord }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      onPress={() =>
+        presentCitationSheet({ kind: "file", session: ++sessions, record }, record.label)
+      }
+      layout={{ paddingLeft: 10, paddingRight: 10, paddingTop: 6, paddingBottom: 6, gap: 2 }}
+      style={{ background: `${theme.userBubbleForeground}20`, cornerRadius: 8 }}
+    >
+      <Text fontSize={12} fontWeight="medium" color={theme.userBubbleForeground} numberOfLines={1}>
+        {record.label}
+      </Text>
+      {fileQuotePreviewLines(record).map((line) => (
+        <Text
+          key={line.index}
+          font={monoFont}
+          fontSize={12}
+          color={theme.userBubbleForeground}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {line.text}
+        </Text>
+      ))}
+    </Pressable>
+  );
+}
+
 function CitationSheetHost() {
   const target = useAtomValue(sheetTargetAtom);
+  const theme = useTheme();
   if (target === null) return null;
+  if (target.kind === "file") {
+    return (
+      <ScrollPage
+        gap={12}
+        paddingTop={16}
+        paddingBottom={24}
+        paddingHorizontal={20}
+        background={theme.sheet}
+      >
+        <Text fontSize={13} color={theme.muted}>
+          {target.record.filePath}
+        </Text>
+        <Text font={monoFont} fontSize={13} lineHeight={19} color={theme.foreground}>
+          {target.record.diff}
+        </Text>
+      </ScrollPage>
+    );
+  }
   if (target.kind === "view") {
     return (
       <AssistantCitationSheetContent
