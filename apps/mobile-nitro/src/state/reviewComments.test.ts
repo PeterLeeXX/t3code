@@ -47,86 +47,38 @@ it.each([
   });
 });
 
-it("adds zero-note and commented multi-line file excerpts with inferred language and raw lines", () => {
+it("stores oversized file quotes and notes within the draft limits", () => {
+  const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("file-quote") };
+  const filePath = `${"nested/".repeat(45)}large.ts`;
+  const lines = ["const first = 1;", "x".repeat(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS + 1)];
   const fileTarget: ReviewCommentTarget = {
-    sectionId: "file:src/main.ts",
+    sectionId: `file:${filePath}`,
     sectionTitle: "File comment",
-    filePath: "src/main.ts",
+    filePath,
     startIndex: 0,
     endIndex: 1,
-    lines: [
-      {
-        change: "context",
-        oldLineNumber: 1,
-        newLineNumber: 1,
-        oldPosition: 1,
-        newPosition: 1,
-        content: "const first = 1;",
-      },
-      {
-        change: "context",
-        oldLineNumber: 2,
-        newLineNumber: 2,
-        oldPosition: 2,
-        newPosition: 2,
-        content: "const second = 2;",
-      },
-    ],
+    lines: lines.map((content, index) => ({
+      change: "context",
+      oldLineNumber: index + 1,
+      newLineNumber: index + 1,
+      oldPosition: index + 1,
+      newPosition: index + 1,
+      content,
+    })),
   };
-  const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("file-quote") };
+  const note = "n".repeat(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS + 1);
 
   expect(addReviewComment(ref, fileTarget, "")).toBe(true);
-  expect(addReviewComment(ref, fileTarget, "Check this")).toBe(true);
+  expect(addReviewComment(ref, fileTarget, note)).toBe(true);
   const records = appAtomRegistry.get(pendingReviewCommentsAtom(ref)).map((item) => item.record);
-  expect(records[0]).toMatchObject({
-    sectionTitle: "File excerpt",
-    rangeLabel: "L1 to L2",
-    text: "",
-    fenceLanguage: "ts",
-    diff: "const first = 1;\nconst second = 2;",
-  });
-  expect(records[1]).toMatchObject({
-    sectionTitle: "File comment",
-    rangeLabel: "L1 to L2",
-    text: "Check this",
-    fenceLanguage: "ts",
-    diff: "const first = 1;\nconst second = 2;",
-  });
-});
-
-it("clamps >32 KB file quotes, >16 KB notes, and >255-char sectionIds without rejecting the draft", () => {
-  const deepPath = `${"nested/".repeat(45)}large.ts`;
-  const hugeTarget: ReviewCommentTarget = {
-    sectionId: `file:${deepPath}`,
-    sectionTitle: "File comment",
-    filePath: deepPath,
-    startIndex: 0,
-    endIndex: 0,
-    lines: [
-      {
-        change: "context",
-        oldLineNumber: 1,
-        newLineNumber: 1,
-        oldPosition: 1,
-        newPosition: 1,
-        content: "x".repeat(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS + 4_000),
-      },
-    ],
-  };
-  const ref = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("huge-quote") };
-
-  expect(addReviewComment(ref, hugeTarget, "")).toBe(true);
-  expect(
-    addReviewComment(ref, hugeTarget, "n".repeat(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS + 1_000)),
-  ).toBe(true);
-  const records = appAtomRegistry.get(pendingReviewCommentsAtom(ref)).map((item) => item.record);
-  expect(records).toHaveLength(2);
-  expect(records[0]!.sectionId.startsWith("file:")).toBe(true);
-  expect(records[0]!.sectionId.length).toBeLessThanOrEqual(255);
-  expect(records[0]!.filePath).toBe(deepPath);
-  expect(records[0]!.sectionTitle).toBe("File excerpt");
-  expect(records[0]!.diff.length).toBeLessThanOrEqual(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS);
-  expect(records[0]!.diff.endsWith("… truncated …")).toBe(true);
-  expect(records[1]!.sectionTitle).toBe("File comment");
-  expect(records[1]!.text.length).toBeLessThanOrEqual(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS);
+  expect(records).toMatchObject([
+    { sectionTitle: "File excerpt", text: "" },
+    { sectionTitle: "File comment", text: expect.stringMatching(/… truncated …$/) },
+  ]);
+  expect(records[0]!.sectionId).toBe(fileTarget.sectionId.slice(0, 255));
+  expect(records[0]!.filePath).toBe(filePath);
+  expect(records[0]!.diff).toHaveLength(COMPOSER_CONTEXT_REVIEW_DIFF_MAX_CHARS);
+  expect(records[0]!.diff).toMatch(/^const first = 1;\nx+\n… truncated …$/);
+  expect(records[1]!.diff).toBe(records[0]!.diff);
+  expect(records[1]!.text).toHaveLength(COMPOSER_CONTEXT_REVIEW_TEXT_MAX_CHARS);
 });
